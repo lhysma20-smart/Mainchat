@@ -1,0 +1,170 @@
+[
+  {
+    "id": "work",
+    "name": "열일",
+    "file": "work.png",
+    "width": 113,
+    "height": 104
+  },
+  {
+    "id": "dont_want_to_work",
+    "name": "일하기시러잉",
+    "file": "dont_want_to_work.png",
+    "width": 109,
+    "height": 118
+  },
+  {
+    "id": "busy",
+    "name": "바쁘세요?",
+    "file": "busy.png",
+    "width": 120,
+    "height": 125
+  },
+  {
+    "id": "angry",
+    "name": "화남",
+    "file": "angry.png",
+    "width": 127,
+    "height": 112
+  },
+  {
+    "id": "todo",
+    "name": "할일",
+    "file": "todo.png",
+    "width": 118,
+    "height": 119
+  },
+  {
+    "id": "done",
+    "name": "끝!",
+    "file": "done.png",
+    "width": 85,
+    "height": 127
+  },
+  {
+    "id": "great",
+    "name": "대단해요!",
+    "file": "great.png",
+    "width": 113,
+    "height": 118
+  },
+  {
+    "id": "shy",
+    "name": "쑥스럽네용",
+    "file": "shy.png",
+    "width": 114,
+    "height": 121
+  },
+  {
+    "id": "good_idea",
+    "name": "굿아이디어!",
+    "file": "good_idea.png",
+    "width": 114,
+    "height": 120
+  },
+  {
+    "id": "leave_it_to_me",
+    "name": "맡겨주세요!",
+    "file": "leave_it_to_me.png",
+    "width": 113,
+    "height": 126
+  },
+  {
+    "id": "im_fine",
+    "name": "난 괜찮아..",
+    "file": "im_fine.png",
+    "width": 92,
+    "height": 120
+  },
+  {
+    "id": "endure",
+    "name": "견뎌",
+    "file": "endure.png",
+    "width": 114,
+    "height": 116
+  },
+  {
+    "id": "please_check",
+    "name": "확인부탁드립니다!",
+    "file": "please_check.png",
+    "width": 133,
+    "height": 118
+  },
+  {
+    "id": "checked",
+    "name": "확인했습니닷!",
+    "file": "checked.png",
+    "width": 124,
+    "height": 120
+  },
+  {
+    "id": "on_my_way",
+    "name": "얼른 가겠습니닷!!",
+    "file": "on_my_way.png",
+    "width": 126,
+    "height": 124
+  },
+  {
+    "id": "safe_trip",
+    "name": "조심히 오세요",
+    "file": "safe_trip.png",
+    "width": 104,
+    "height": 117
+  },
+  {
+    "id": "important",
+    "name": "중요",
+    "file": "important.png",
+    "width": 117,
+    "height": 111
+  },
+  {
+    "id": "exhausted",
+    "name": "탈진",
+    "file": "exhausted.png",
+    "width": 99,
+    "height": 99
+  },
+  {
+    "id": "mirror",
+    "name": "거울보기",
+    "file": "mirror.png",
+    "width": 126,
+    "height": 104
+  },
+  {
+    "id": "resignation",
+    "name": "사직서",
+    "file": "resignation.png",
+    "width": 82,
+    "height": 100
+  },
+  {
+    "id": "see_you_tomorrow",
+    "name": "내일 뵙겠습니다",
+    "file": "see_you_tomorrow.png",
+    "width": 125,
+    "height": 118
+  },
+  {
+    "id": "goodbye",
+    "name": "들어가세요",
+    "file": "goodbye.png",
+    "width": 104,
+    "height": 119
+  },
+  {
+    "id": "sleep",
+    "name": "취침",
+    "file": "sleep.png",
+    "width": 116,
+    "height": 120
+  },
+  {
+    "id": "wake_up",
+    "name": "기상",
+    "file": "wake_up.png",
+    "width": 112,
+    "height": 114
+  }
+]
