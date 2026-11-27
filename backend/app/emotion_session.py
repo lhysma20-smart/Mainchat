@@ -1,4 +1,4 @@
-"""토리(forest) 대화의 세션 상태 판정과 감정 분석 JSON 검증을 담당합니다."""
+"""토리(forest)와 나루(ocean) 대화의 세션 상태 판정과 감정 분석 JSON 검증을 담당합니다."""
 import re
 from typing import Literal
 from pydantic import BaseModel, Field
@@ -20,8 +20,8 @@ CRISIS_TOKENS = (
 )
 
 ANALYSIS_DECLINE_TOKENS = ('분석하지마', '분석안', '리포트안', '시쓰지마', '시만들지마')
-ANALYSIS_REQUEST_RE = re.compile(r'(감정\s*분석|분석\s*해|리포트|시\s*(?:써|만들|지어|남겨|담아))')
-AFFIRMATIVE_RE = re.compile(r'(?:응+|어+|네+|예+|좋아+|그래+|해\s*줘+|부탁해+|할래+|ㅇㅇ|ㄱㄱ|콜)[.!~\s]*')
+ANALYSIS_REQUEST_RE = re.compile(r'(감정\s*분석|분석\s*(?:좀\s*)?해|리포트|시(?:로|를)?\s*(?:써|만들|지어|남겨|담아))')
+AFFIRMATIVE_RE = re.compile(r'(?:(?:응+|어+|네+|예+|좋아+|그래+|해\s*줘+|부탁해+|할래+|ㅇㅇ|ㄱㄱ|콜)[,!~\s.]*)+')
 
 
 class EmotionScores(BaseModel):

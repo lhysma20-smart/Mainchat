@@ -16,13 +16,17 @@ from app.emotion_session import (
 )
 
 
-def test_prompts_separate_tori_chat_and_emotion_analyzer():
+def test_prompts_separate_character_chats_and_emotion_analyzer():
     prompts = Path(__file__).resolve().parents[1] / 'app' / 'prompts'
     forest = (prompts / 'forest.txt').read_text(encoding='utf-8')
+    ocean = (prompts / 'ocean.txt').read_text(encoding='utf-8')
     analyzer = (prompts / 'emotion_analyzer.txt').read_text(encoding='utf-8')
+    assert not (prompts / 'common.txt').exists()
     assert '너는 "토리"야.' in forest
+    assert '너는 "나루"야.' in ocean
     assert '[SESSION_STATE]' in forest and '[EMOTION_ANALYSIS]' in forest
-    assert '오직 JSON만 출력한다' not in forest
+    assert '[SESSION_STATE]' in ocean and '[EMOTION_ANALYSIS]' in ocean
+    assert '오직 JSON만 출력한다' not in forest and '오직 JSON만 출력한다' not in ocean
     assert '오직 JSON만 출력한다' in analyzer
     assert '"emotion_scores"' in analyzer
 
@@ -137,12 +141,15 @@ def test_format_session_context_and_openai_stream_injection(monkeypatch):
     monkeypatch.setattr(ai, 'client', lambda: SimpleNamespace(responses=FakeResponses()))
     monkeypatch.setattr(ai, 'record', lambda *args, **kwargs: None)
 
-    async def collect():
+    async def collect(place='forest'):
         history = [{'role': 'user', 'content': '친구 때문에 너무 속상해. 내 감정 분석해줘'}]
-        return ''.join([chunk async for chunk in ai.stream_chat('u1', 'forest', history)])
+        return ''.join([chunk async for chunk in ai.stream_chat('u1', place, history)])
 
-    output = asyncio.run(collect())
-    assert output == '오늘 많이 힘들었구나.'
-    assert '오직 JSON만 출력한다' in captured['analyzer_instructions']
-    assert '[SESSION_STATE]\nsafety: normal\nanalysis_requested: true' in captured['chat_instructions']
-    assert '"상처":45' in captured['chat_instructions']
+    for place, character_line in (('forest', '너는 "토리"야.'), ('ocean', '너는 "나루"야.')):
+        captured.clear()
+        output = asyncio.run(collect(place))
+        assert output == '오늘 많이 힘들었구나.'
+        assert '오직 JSON만 출력한다' in captured['analyzer_instructions']
+        assert character_line in captured['chat_instructions']
+        assert '[SESSION_STATE]\nsafety: normal\nanalysis_requested: true' in captured['chat_instructions']
+        assert '"상처":45' in captured['chat_instructions']

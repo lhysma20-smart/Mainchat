@@ -109,15 +109,15 @@ def test_prompts_preserve_pdf_examples():
     assert PLACES == ('forest', 'ocean')
     for place in PLACES:
         prompt = chat_instructions(place)
-        assert '질문은 필요한 경우에만' in prompt
+        assert '[SESSION_STATE]' in prompt and '[EMOTION_ANALYSIS]' in prompt
+        assert '위기 프로토콜' in prompt and '감정 분석과 전달' in prompt
+        assert '오직 JSON만 출력한다' not in prompt
     forest = chat_instructions('forest')
     ocean = chat_instructions('ocean')
-    assert '토리' in forest and '도토리' in forest
-    assert '[SESSION_STATE]' in forest and '[EMOTION_ANALYSIS]' in forest
-    assert '낯선 일 앞에서는' in forest and '정해진 턴 수로 친밀도나 단계를 정하지 않는다' in forest
-    assert '오직 JSON만 출력한다' not in forest
-    assert '갈매기 나루' in ocean and '사실과 추측' in ocean
-    assert '예시 A' in ocean and '예시 B' in ocean
+    assert '너는 "토리"야.' in forest and '도토리' in forest
+    assert '낯선 일 앞에서는' in forest
+    assert '너는 "나루"야.' in ocean and '갈매기' in ocean
+    assert '사실 / 해석 / 감정' in ocean and 'T 성향' in ocean
     assert forest != ocean
 
 def test_removed_rooms_are_hidden_and_cannot_start_new_chat():

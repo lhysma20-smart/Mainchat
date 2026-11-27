@@ -1,5 +1,14 @@
 # 작업 상태
 
+## 2026-11-26 — common.txt 제거 및 토리(forest)·나루(ocean) 프롬프트 전면 적용
+
+- `backend/app/ai.py`의 `chat_instructions()`에서 존재하지 않던 `prompts/common.txt` 읽기를 제거해 `AI_MODE=openai` 채팅 및 그림 설명 생성 시 발생하던 `FileNotFoundError` 해결.
+- `stream_chat()`이 `forest`(토리)뿐 아니라 `ocean`(나루)에서도 `detect_safety()`, `detect_analysis_requested()`, `analyze_emotions()`, `format_session_context()`를 실행해 매 턴 `[SESSION_STATE]`와 `[EMOTION_ANALYSIS]`를 주입하도록 확장.
+- `backend/app/prompts/emotion_analyzer.txt`를 토리·나루 공용(assistant 발화 제외, `[이모티콘: ...]` 해석 포함)과 `RawEmotionAnalysis` 스키마(`evidence` 배열 형태)에 맞게 정리하고, `emotion_session.py`의 다어절 동의 정규식(`AFFIRMATIVE_RE`) 및 요청 정규식을 보완.
+- `AI_MODE=mock` 응답도 `forest`/`ocean` 캐릭터에 맞게 분리하고, `tests/conftest.py`에서 개별 pytest 실행 시 실서비스 DB를 읽지 않도록 임시 경로 기본값 설정.
+- 검증: `py_compile` 통과, `tests/test_emotion_session.py` 등 8개 단위/모듈 테스트 파일 23개 통과, `tests/test_flow.py` 중 기존 `UserMemory` 의존 테스트 1건(`test_summary_checkpoint_keeps_original_messages`) 제외 9개 통과. 기존 `CharacterMemory` 전환 이전에 작성된 `tests/test_shared_history.py`(6건)와 `test_flow.py` 1건은 기존과 동일하게 실패 상태.
+- 남은 검증: 실제 OpenAI API 키로 `forest`/`ocean` 채팅 스트리밍, 위기 프로토콜, 감정 분석·시·리포트 응답 품질 및 실행 중인 API/작업자 재시작 후 앱 화면 확인.
+
 ## 2026-11-24 — 상담 대기 취소
 
 - 1:1 상담 매칭 대기 화면에 `상담 취소하고 공간으로 돌아가기` 버튼 추가. 대기 방을 종료한 뒤 기본 공간 탭으로 이동해, 상담 탭을 다시 열기 전까지 대기 화면이 계속 표시되지 않는다.
