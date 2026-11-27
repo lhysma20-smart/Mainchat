@@ -1,11 +1,11 @@
 # 마음이 머무는 곳 — 프로젝트 작업 지침
 
 ## 목표
-React Native + Expo + TypeScript 모바일 앱과 FastAPI 로컬 백엔드를 유지한다. 화면과 채팅 상대는 숲속 쉼터의 다람쥐 토리(`forest`), 노을 바닷가의 갈매기 나루(`ocean`) 두 공간만 제공한다.
+Maintain the React Native + Expo + TypeScript mobile app and FastAPI backend. Forest (squirrel Tori) and ocean (seagull Naru) are the two AI chat spaces. The separate counseling tab routes users to an actual one-to-one professional counselor.
 
 ## 구현 원칙
 - 모바일 코드는 `mobile/`, 서버 코드는 `backend/`에서 관리한다. WebView로 앱을 만들지 않는다.
-- 새 대화·UI·프롬프트는 forest와 ocean만 지원한다. 과거 공간의 로컬/서버 대화 데이터는 삭제하지 않는다. 과거 기록은 새 대화 목록에서 숨기고 새 답변을 생성하지 않는다.
+Keep forest and ocean as the only AI chat spaces. Counseling shows three flower images and counselor names, then lets a member choose a gallery artwork as their profile and request a session with the mapped professional account. Do not add AI counselor prompts or user-selectable counselor roles. Preserve existing counseling records.
 - 앱에서 참조하는 이미지는 `mobile/assets/`에서 정적 `require`로 불러온다. 앱 아이콘, 공통 효과 이미지, 예시 그림은 실제 사용 여부를 확인한 뒤 정리한다.
 - mock 모드도 외부 API 없이 실행 가능해야 한다. 미구현 기능과 시연 동작은 화면에서 구분한다.
 - OpenAI 키와 사용자 데이터는 출력·커밋하지 않는다. API 키는 `backend/.env`에만 둔다.

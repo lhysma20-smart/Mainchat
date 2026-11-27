@@ -19,7 +19,7 @@ from .thumbnails import thumbnail_for
 from .shared_history import message_query, places_by_session, context_items, acquire_turn, release_turn
 from . import ai
 from .ai_errors import public_ai_error
-from .config import AI_MODE, DATA, IMAGE_REQUESTS_PER_HOUR
+from .config import AI_MODE, DATA, IMAGE_REQUESTS_PER_HOUR, COUNSELOR_USERNAMES
 from .tuning import CHAT_TIMEOUT_SECONDS, SUMMARY_TRIGGER_CHARS, RECENT_MESSAGE_COUNT, SUMMARY_MAX_CHARS, MAX_JOB_ATTEMPTS
 
 app = FastAPI(title='마음이 머무는 곳 API')
@@ -65,7 +65,7 @@ class JobInput(BaseModel):
     approved_summary: str = Field(min_length=1, max_length=6000)
 
 class CounselingStartInput(BaseModel):
-    role: Literal['counselor', 'guest', 'random']
+    counselor_id: Literal['sunflower', 'lavender', 'lily']
     profile_diary_id: str
 
 class CounselingMessageInput(BaseModel):
@@ -526,111 +526,122 @@ def metrics(user: UserId):
             for r in db.scalars(select(Metric).where(Metric.user_id==user).order_by(Metric.id.desc()).limit(50))]
 
 
-def counseling_member(room, user):
-    if user not in (room.counselor_id, room.guest_id):
-        raise HTTPException(404, '상담방을 찾을 수 없습니다.')
+COUNSELOR_NAMES = {'sunflower':'해바라기 상담사', 'lavender':'라벤더 상담사', 'lily':'은방울꽃 상담사'}
 
+def configured_counselor(db, key):
+    username = COUNSELOR_USERNAMES.get(key, '')
+    return db.scalar(select(User).where(User.username == username)) if username else None
 
-def counseling_json(db, room, user):
-    counseling_member(room, user)
-    role = 'counselor' if room.counselor_id == user else 'guest'
-    peer_id = room.guest_id if role == 'counselor' else room.counselor_id
-    profile_id = room.guest_diary_id if role == 'counselor' else room.counselor_diary_id
-    peer, diary = db.get(User, peer_id) if peer_id else None, db.get(Diary, profile_id) if profile_id else None
-    return {'id': room.id, 'status': room.status, 'role': role, 'created': room.created,
-            'peer': None if peer is None else {'nickname': peer.nickname,
-                'artwork': None if diary is None else {'id': diary.id, 'title': diary.title,
-                    'poem': diary.poem, 'interpretation': diary.interpretation}}}
+def counselor_key_for_user(db, user_id):
+    for key in COUNSELOR_NAMES:
+        professional = configured_counselor(db, key)
+        if professional and professional.id == user_id:
+            return key
+    return None
 
+def room_json(db, room, professional=False):
+    peer = None
+    if professional:
+        guest = db.get(User, room.guest_id) if room.guest_id else None
+        art = db.get(Diary, room.guest_diary_id) if room.guest_diary_id else None
+        peer = {'nickname':guest.nickname if guest else '사용자', 'artwork':({'id':art.id, 'title':art.title} if art else None)}
+    elif room.status == 'active':
+        peer = {'nickname':COUNSELOR_NAMES.get(room.counselor_key, '상담사'), 'artwork':None}
+    return {'id':room.id, 'status':room.status, 'role':'professional' if professional else 'client',
+            'counselor_id':room.counselor_key, 'created':room.created, 'updated':room.updated, 'peer':peer}
 
-@app.get('/counseling/room')
-def counseling_room(user: UserId):
+def accessible_room(db, room_id, user_id):
+    room = db.get(CounselingRoom, room_id)
+    if not room:
+        raise HTTPException(404, '상담을 찾을 수 없습니다.')
+    key = counselor_key_for_user(db, user_id)
+    if room.guest_id != user_id and room.counselor_id != user_id and key != room.counselor_key:
+        raise HTTPException(403, '이 상담에 접근할 수 없습니다.')
+    return room, key
+
+@app.get('/counseling/status')
+def counseling_status(user: UserId):
     with Db() as db:
-        room = db.scalar(select(CounselingRoom).where(
-            (CounselingRoom.counselor_id == user) | (CounselingRoom.guest_id == user),
-            CounselingRoom.status.in_(['waiting', 'active'])).order_by(CounselingRoom.updated.desc()).limit(1))
-        return counseling_json(db, room, user) if room else None
-
+        key = counselor_key_for_user(db, user)
+        if key:
+            active = db.scalar(select(CounselingRoom).where(CounselingRoom.counselor_id == user, CounselingRoom.status == 'active').order_by(CounselingRoom.updated.desc()).limit(1))
+            waiting = list(db.scalars(select(CounselingRoom).where(CounselingRoom.counselor_key == key, CounselingRoom.status == 'waiting').order_by(CounselingRoom.created)))
+            return {'mode':'professional','counselor_id':key,'room':room_json(db, active, True) if active else None,
+                    'waiting_rooms':[room_json(db, room, True) for room in waiting]}
+        room = db.scalar(select(CounselingRoom).where(CounselingRoom.guest_id == user, CounselingRoom.status.in_(['waiting','active'])).order_by(CounselingRoom.updated.desc()).limit(1))
+        return {'mode':'client','room':room_json(db, room) if room else None,'waiting_rooms':[]}
 
 @app.post('/counseling/room')
 def start_counseling(body: CounselingStartInput, user: UserId):
-    role = secrets.choice(['counselor', 'guest']) if body.role == 'random' else body.role
     with Db() as db:
-        profile = owned(db, Diary, body.profile_diary_id, user)
-        existing = db.scalar(select(CounselingRoom).where(
-            (CounselingRoom.counselor_id == user) | (CounselingRoom.guest_id == user),
-            CounselingRoom.status.in_(['waiting', 'active'])).order_by(CounselingRoom.updated.desc()).limit(1))
-        if existing:
-            return counseling_json(db, existing, user)
-        if role == 'counselor':
-            candidate = db.scalar(select(CounselingRoom).where(CounselingRoom.status == 'waiting',
-                CounselingRoom.guest_id.is_not(None), CounselingRoom.guest_id != user).order_by(CounselingRoom.created).limit(1))
-            if candidate:
-                candidate.counselor_id, candidate.counselor_diary_id = user, profile.id
-                candidate.status, candidate.updated = 'active', time.time()
-                db.commit()
-                return counseling_json(db, candidate, user)
-            room = CounselingRoom(counselor_id=user, counselor_diary_id=profile.id)
-        else:
-            candidate = db.scalar(select(CounselingRoom).where(CounselingRoom.status == 'waiting',
-                CounselingRoom.counselor_id.is_not(None), CounselingRoom.counselor_id != user).order_by(CounselingRoom.created).limit(1))
-            if candidate:
-                candidate.guest_id, candidate.guest_diary_id = user, profile.id
-                candidate.status, candidate.updated = 'active', time.time()
-                db.commit()
-                return counseling_json(db, candidate, user)
-            room = CounselingRoom(guest_id=user, guest_diary_id=profile.id)
-        db.add(room)
-        db.commit()
-        return counseling_json(db, room, user)
+        if counselor_key_for_user(db, user):
+            raise HTTPException(403, '상담사 프로필 이미지를 사용할 수 없습니다.')
+        if not configured_counselor(db, body.counselor_id):
+            raise HTTPException(503, '선택한 상담사의 계정이 아직 연결되지 않았습니다.')
+        artwork = db.get(Diary, body.profile_diary_id)
+        if not artwork or artwork.user_id != user:
+            raise HTTPException(404, '프로필로 사용할 갤러리 작품을 찾을 수 없습니다.')
+        current = db.scalar(select(CounselingRoom).where(CounselingRoom.guest_id == user, CounselingRoom.status.in_(['waiting','active'])).limit(1))
+        if current:
+            if current.counselor_key != body.counselor_id:
+                raise HTTPException(409, '진행 중인 상담을 먼저 마치기 바랍니다.')
+            return room_json(db, current)
+        now = time.time()
+        room = CounselingRoom(guest_id=user, counselor_key=body.counselor_id, guest_diary_id=artwork.id,
+                              status='waiting', created=now, updated=now)
+        db.add(room); db.commit(); db.refresh(room)
+        return room_json(db, room)
 
+@app.post('/counseling/rooms/{room_id}/accept')
+def accept_counseling(room_id: str, user: UserId):
+    with Db() as db:
+        room, key = accessible_room(db, room_id, user)
+        if not key or key != room.counselor_key:
+            raise HTTPException(403, '담당 상담사만 상담을 수락할 수 있습니다.')
+        if room.status != 'waiting':
+            raise HTTPException(409, '대기 중인 상담이 아닙니다.')
+        room.counselor_id = user; room.status = 'active'; room.updated = time.time()
+        db.commit(); db.refresh(room)
+        return room_json(db, room, True)
 
 @app.get('/counseling/rooms/{room_id}/messages')
 def counseling_messages(room_id: str, user: UserId):
     with Db() as db:
-        room = db.get(CounselingRoom, room_id)
-        if room is None: raise HTTPException(404, '상담방을 찾을 수 없습니다.')
-        counseling_member(room, user)
-        names = {row.id: row.nickname for row in db.scalars(select(User).where(User.id.in_([room.counselor_id, room.guest_id]))) if row.id}
-        return [{'id': row.id, 'mine': row.user_id == user, 'author_name': names.get(row.user_id, '상담 참여자'),
-                 'text': row.text, 'created': row.created}
-                for row in db.scalars(select(CounselingMessage).where(CounselingMessage.room_id == room_id).order_by(CounselingMessage.id))]
-
+        room, _key = accessible_room(db, room_id, user)
+        rows = list(db.scalars(select(CounselingMessage).where(CounselingMessage.room_id == room_id).order_by(CounselingMessage.id)))
+        counselor = db.get(User, room.counselor_id) if room.counselor_id else None
+        guest = db.get(User, room.guest_id) if room.guest_id else None
+        return [{'id':row.id,'mine':row.user_id == user,
+                 'author_name':(counselor.nickname if row.user_id == room.counselor_id and counselor else (guest.nickname if guest and row.user_id == guest.id else COUNSELOR_NAMES.get(room.counselor_key, '상담사'))),
+                 'text':row.text,'created':row.created} for row in rows]
 
 @app.post('/counseling/rooms/{room_id}/messages')
 def send_counseling_message(room_id: str, body: CounselingMessageInput, user: UserId):
     text = body.text.strip()
     if not text: raise HTTPException(422, '메시지를 입력해 주세요.')
-    limit(user, 'counseling-message', 40)
     with Db() as db:
-        room = db.get(CounselingRoom, room_id)
-        if room is None: raise HTTPException(404, '상담방을 찾을 수 없습니다.')
-        counseling_member(room, user)
-        if room.status != 'active': raise HTTPException(409, '상담이 아직 연결 대기 중이거나 종료되었습니다.')
-        row = CounselingMessage(room_id=room_id, user_id=user, text=text)
+        room, _key = accessible_room(db, room_id, user)
+        if room.status != 'active' or (room.guest_id != user and room.counselor_id != user):
+                raise HTTPException(409, '진행 중인 상담을 먼저 마치기 바랍니다.')
+        row = CounselingMessage(room_id=room_id,user_id=user,text=text,created=time.time())
         db.add(row); room.updated = time.time(); db.commit()
-        return {'id': row.id, 'mine': True, 'text': row.text, 'created': row.created}
-
+        return {'ok':True,'id':row.id}
 
 @app.post('/counseling/rooms/{room_id}/end')
 def end_counseling(room_id: str, user: UserId):
     with Db() as db:
-        room = db.get(CounselingRoom, room_id)
-        if room is None: raise HTTPException(404, '상담방을 찾을 수 없습니다.')
-        counseling_member(room, user)
-        room.status, room.updated = 'ended', time.time(); db.commit()
-    return {'ok': True}
+        room, _key = accessible_room(db, room_id, user)
+        if room.status != 'ended': room.status = 'ended'; room.updated = time.time(); db.commit()
+    return {'ok':True}
 
-
-@app.get('/counseling/rooms/{room_id}/peer-profile/image')
-def counseling_peer_profile_image(room_id: str, user: UserId):
+@app.get('/counseling/rooms/{room_id}/profile-image')
+def counseling_profile_image(room_id: str, user: UserId):
     with Db() as db:
-        room = db.get(CounselingRoom, room_id)
-        if room is None: raise HTTPException(404, '상담방을 찾을 수 없습니다.')
-        counseling_member(room, user)
-        diary_id = room.guest_diary_id if room.counselor_id == user else room.counselor_diary_id
-        diary = db.get(Diary, diary_id) if diary_id else None
-        if diary is None: raise HTTPException(404, '상대 작품을 찾을 수 없습니다.')
-        path = DATA / 'images' / diary.image_file
-    if not path.is_file(): raise HTTPException(404, '작품 이미지를 찾을 수 없습니다.')
-    return FileResponse(path, media_type='image/png', headers={'Cache-Control':'private, no-store'})
+        room, _key = accessible_room(db, room_id, user)
+        if room.guest_id == user:
+            raise HTTPException(403, '상담사 프로필 이미지를 사용할 수 없습니다.')
+        art = db.get(Diary, room.guest_diary_id) if room.guest_diary_id else None
+        if not art: raise HTTPException(404, '프로필 작품을 찾을 수 없습니다.')
+        path = DATA/'images'/art.image_file
+        if not path.is_file(): raise HTTPException(404, '프로필 이미지 파일을 찾을 수 없습니다.')
+        return FileResponse(path, media_type='image/png', headers={'Cache-Control':'private, no-store'})

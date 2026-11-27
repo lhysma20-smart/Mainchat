@@ -1,4 +1,14 @@
+## 2026-11-27 실제 상담사와 1:1 연결 방식으로 정정
+- 상담 화면은 해바라기 상담사, 라벤더 상담사, 은방울꽃 상담사 이미지와 이름을 노출한다. 선택 후 갤러리 작품을 프로필로 고르고 서버에 상담 대기를 신청하며, 실제 전문 상담사 계정이 수락하면 기존 상담방 메시지로 1:1 대화한다.
+- 상담사 계정은 `backend/.env`의 `COUNSELOR_SUNFLOWER_USERNAME`, `COUNSELOR_LAVENDER_USERNAME`, `COUNSELOR_LILY_USERNAME`에 등록한 기존 계정으로 매핑한다. 계정이 설정되지 않으면 신청 API가 503을 반환한다. 자격 검증을 완료한 상담사 계정과 실제 상담 운영은 별도 설정이 필요하다.
+- `g120_professional_counselor_queue` 마이그레이션이 상담방에 상담사 유형 키를 추가한다. 예전 AI 상담 구현은 앱/API에서 제거했고, 기존 AI 세션 테이블과 기록은 삭제하지 않았다.
+- 상담 신청자의 갤러리 작품은 담당 상담사 계정에서만 열어보게 권한을 제한했다. 상담 대기는 해당 상담사 계정에게만 보이고 수락할 수 있다.
+- 모바일 TypeScript 검사와 백엔드 `py_compile`을 통과했다. 실제 상담사 계정 설정 및 운영 흐름은 확인하지 않았다.
+
 # 작업 상태
+
+## 2026-11-27 - Earlier AI counselor draft (superseded)
+- This earlier AI counselor draft is superseded. The current implementation uses real counselor accounts; see the section at the top of this file.
 
 ## 2026-11-26 — common.txt 제거 및 토리(forest)·나루(ocean) 프롬프트 전면 적용
 

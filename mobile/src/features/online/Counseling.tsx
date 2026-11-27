@@ -1,128 +1,185 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, Text, TextInput, View } from "react-native";
-import { Image as ExpoImage } from "expo-image";
-import { Button, Copy, Title, styles } from "../../components/ui";
-import { API_URL, api, authHeaders, type Artwork, type CounselingMessage, type CounselingRoom } from "../../services/api";
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Image } from "expo-image";
+import { Button, Copy, Sheet, Title, colors, styles } from "../../components/ui";
+import { counselors, type CounselorId } from "../../config/counselors";
+import ArtworkImage from "./ArtworkImage";
+import { API_URL, api, authHeaders, type Artwork, type CounselingMessage, type CounselingRoom, type CounselingStatus } from "../../services/api";
 
-type Role = "counselor" | "guest" | "random";
+type Props = { artworks: Artwork[]; imageScope: string; onBack: () => void };
 
-export default function Counseling({ artworks, onBack }: { artworks: Artwork[]; onBack: () => void }) {
+export default function Counseling({ artworks, imageScope, onBack }: Props) {
+  const [status, setStatus] = useState<CounselingStatus | null>(null);
   const [room, setRoom] = useState<CounselingRoom | null>(null);
-  const [role, setRole] = useState<Role>("counselor");
-  const [profileId, setProfileId] = useState("");
   const [messages, setMessages] = useState<CounselingMessage[]>([]);
+  const [selectedCounselor, setSelectedCounselor] = useState<CounselorId | null>(null);
+  const [selectedArtwork, setSelectedArtwork] = useState<Artwork | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const refreshRoom = useCallback(async () => {
-    const next = await api<CounselingRoom | null>("/counseling/room");
-    setRoom(next);
-    return next;
+  const refreshStatus = useCallback(async () => {
+    const next = await api<CounselingStatus>("/counseling/status");
+    setStatus(next);
+    setRoom(next.room);
   }, []);
-  const refreshMessages = useCallback(async (id: string) => {
-    setMessages(await api<CounselingMessage[]>(`/counseling/rooms/${id}/messages`));
-  }, []);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void refreshRoom().catch((e) => setError(e instanceof Error ? e.message : "상담방을 불러오지 못했어요."));
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [refreshRoom]);
-  const roomId = room?.id;
-  useEffect(() => {
-    if (!roomId) return;
-    let alive = true;
-    const poll = async () => {
-      try {
-        const next = await refreshRoom();
-        if (alive && next) await refreshMessages(next.id);
-      } catch (e) { if (alive) setError(e instanceof Error ? e.message : "상담 상태를 확인하지 못했어요."); }
-    };
-    void poll();
-    const timer = setInterval(() => void poll(), 2000);
-    return () => { alive = false; clearInterval(timer); };
-  }, [roomId, refreshMessages, refreshRoom]);
 
-  async function start() {
-    if (!profileId) { setError("상대에게 보여 줄 내 작품을 하나 선택해 주세요."); return; }
-    setBusy(true); setError("");
-    try { setRoom(await api<CounselingRoom>("/counseling/room", "POST", { role, profile_diary_id: profileId })); }
-    catch (e) { setError(e instanceof Error ? e.message : "상담을 시작하지 못했어요."); }
-    finally { setBusy(false); }
-  }
-  async function send() {
-    if (!room || !draft.trim() || busy) return;
-    setBusy(true); setError("");
-    try { await api(`/counseling/rooms/${room.id}/messages`, "POST", { text: draft.trim() }); setDraft(""); await refreshMessages(room.id); }
-    catch (e) { setError(e instanceof Error ? e.message : "메시지를 보내지 못했어요."); }
-    finally { setBusy(false); }
-  }
-  function end() {
-    if (!room) return;
-    Alert.alert("상담을 끝낼까요?", "상대도 더 이상 이 상담방에서 메시지를 보낼 수 없습니다.", [
-      { text: "계속 상담", style: "cancel" },
-      { text: "상담 끝", style: "destructive", onPress: () => void (async () => {
-        setBusy(true);
-        try { await api(`/counseling/rooms/${room.id}/end`, "POST"); setRoom(null); setMessages([]); }
-        catch (e) { setError(e instanceof Error ? e.message : "상담을 끝내지 못했어요."); }
-        finally { setBusy(false); }
-      })() },
-    ]);
-  }
-  async function cancelWaiting() {
-    if (!room || busy) return;
+  const refreshMessages = useCallback(async (roomId: string) => {
+    setMessages(await api<CounselingMessage[]>(`/counseling/rooms/${roomId}/messages`));
+  }, []);
+
+  useEffect(() => {
+    void refreshStatus().catch((e) => setError(e instanceof Error ? e.message : "상담 상태를 불러오지 못했습니다."));
+    const timer = setInterval(() => {
+      void refreshStatus().catch(() => {});
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [refreshStatus]);
+
+  useEffect(() => {
+    if (!room || room.status !== "active") return;
+    void refreshMessages(room.id).catch((e) => setError(e instanceof Error ? e.message : "대화 내용을 불러오지 못했습니다."));
+    const timer = setInterval(() => void refreshMessages(room.id).catch(() => {}), 2500);
+    return () => clearInterval(timer);
+  }, [room?.id, room?.status, refreshMessages]);
+
+  async function requestCounseling() {
+    if (!selectedCounselor || !selectedArtwork || busy) return;
     setBusy(true); setError("");
     try {
-      await api(`/counseling/rooms/${room.id}/end`, "POST");
-      setRoom(null); setMessages([]); onBack();
+      const next = await api<CounselingRoom>("/counseling/room", "POST", {
+        counselor_id: selectedCounselor,
+        profile_diary_id: selectedArtwork.id,
+      });
+      setRoom(next); setPickerOpen(false); setSelectedArtwork(null);
+      await refreshStatus();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "상담 대기를 취소하지 못했어요.");
+      setError(e instanceof Error ? e.message : "상담을 신청하지 못했습니다.");
     } finally { setBusy(false); }
   }
 
-  if (!room) return <ScrollView contentContainerStyle={styles.content}>
-    <Title>1:1 상담</Title>
-    <Copy muted>AI는 상담방에 참여하지 않습니다. 두 사람이 텍스트로만 대화하며, 서로 선택한 작품으로 대화의 분위기를 가늠할 수 있어요.</Copy>
-    {error ? <Copy>{error}</Copy> : null}
-    <Copy>역할을 선택해 주세요</Copy>
-    <View style={[styles.row, { flexWrap: "wrap" }]}>
-      {(["counselor", "guest", "random"] as Role[]).map((value) => <View key={value} style={{ flex: 1, minWidth: 92 }}><Button
-        label={{ counselor: "상담사", guest: "손님", random: "랜덤" }[value]}
-        secondary={role !== value} onPress={() => setRole(value)} disabled={busy} /></View>)}
-    </View>
-    <Copy>내 프로필 작품 선택</Copy>
-    {!artworks.length ? <Copy muted>완성한 작품이 있어야 1:1 상담을 시작할 수 있어요.</Copy> : artworks.map((art) => <View key={art.id} style={[styles.card, profileId === art.id && { borderColor: "#526E46", borderWidth: 2 }]}>
-      <Button label={profileId === art.id ? "선택됨" : `${art.title} 선택`} secondary={profileId !== art.id} onPress={() => setProfileId(art.id)} disabled={busy} />
-      <Copy>{art.title}</Copy><Text numberOfLines={2} style={{ color: "#6F6559" }}>{art.poem}</Text>
-    </View>)}
-    <Button label={busy ? "상담방 준비 중…" : "시작"} disabled={busy || !profileId} onPress={() => void start()} />
-  </ScrollView>;
+  async function accept(roomId: string) {
+    setBusy(true); setError("");
+    try {
+      const next = await api<CounselingRoom>(`/counseling/rooms/${roomId}/accept`, "POST");
+      setRoom(next); await refreshStatus();
+    } catch (e) { setError(e instanceof Error ? e.message : "상담 연결에 실패했습니다."); }
+    finally { setBusy(false); }
+  }
 
-  const peerArt = room.peer?.artwork;
-  return <View style={{ flex: 1 }}>
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Title>1:1 상담 · {room.role === "counselor" ? "상담사" : "손님"}</Title>
-      {room.status === "waiting" ? <View style={styles.card}><ActivityIndicator /><Copy>상대 참여자를 기다리고 있어요. 이 화면을 열어 둔 채 잠시 기다려 주세요.</Copy><Button label="상담 취소하고 공간으로 돌아가기" secondary disabled={busy} onPress={() => void cancelWaiting()} /><Button label="상담 끝" secondary disabled={busy} onPress={end} /></View> : <>
-        <Copy muted>사람 대 사람 채팅입니다. AI 응답이나 자동 감정 분석은 제공하지 않습니다.</Copy>
-        {room.peer && <View style={styles.card}>
-          <Copy>{room.peer.nickname}님의 작품 프로필</Copy>
-          {peerArt && <>
-            <ExpoImage source={{ uri: `${API_URL}/counseling/rooms/${room.id}/peer-profile/image`, headers: authHeaders() }} contentFit="contain" style={{ width: "100%", aspectRatio: 2 / 3, backgroundColor: "#EEE9DE" }} />
-            <Title>{peerArt.title}</Title><Text selectable style={{ color: "#51483F", lineHeight: 24 }}>{peerArt.poem}</Text>
-            <Copy muted>작품에서 느껴지는 분위기를 조심스럽게 대화의 실마리로 삼아 보세요. 감정을 단정하거나 진단하지 마세요.</Copy>
-          </>}
-        </View>}
-        {messages.map((message) => <View key={message.id} style={[styles.card, { alignSelf: message.mine ? "flex-end" : "flex-start", maxWidth: "90%", backgroundColor: message.mine ? "#E7EEDB" : "#FFFCF7" }]}>
-          {!message.mine && <Copy muted>{message.author_name}</Copy>}<Copy>{message.text}</Copy>
-        </View>)}
-        <Button label="상담 끝" secondary disabled={busy} onPress={end} />
-      </>}
-    </ScrollView>
-    {room.status === "active" && <View style={{ padding: 12, gap: 8, backgroundColor: "#FFFCF7" }}>
+  async function endRoom() {
+    if (!room || busy) return;
+    setBusy(true);
+    try {
+      await api(`/counseling/rooms/${room.id}/end`, "POST");
+      setRoom(null); setMessages([]); await refreshStatus();
+    } catch (e) { setError(e instanceof Error ? e.message : "상담을 종료하지 못했습니다."); }
+    finally { setBusy(false); }
+  }
+
+  async function sendMessage() {
+    const text = draft.trim();
+    if (!room || !text || busy) return;
+    setBusy(true); setError("");
+    try {
+      await api(`/counseling/rooms/${room.id}/messages`, "POST", { text });
+      setDraft(""); await refreshMessages(room.id);
+    } catch (e) { setError(e instanceof Error ? e.message : "메시지를 보내지 못했습니다."); }
+    finally { setBusy(false); }
+  }
+
+  if (status?.mode === "professional") {
+    const profile = room?.peer?.artwork;
+    return (
+      <View style={{ flex: 1, minHeight: 460 }}>
+        {room?.status === "active" ? (
+          <View style={{ flex: 1, gap: 12 }}>
+            <View style={[styles.row, { padding: 14 }]}>
+              {profile && <Image source={{ uri: `${API_URL}/counseling/rooms/${room.id}/profile-image`, headers: authHeaders() }} style={{ width: 52, height: 52, borderRadius: 26 }} />}
+              <View style={{ flex: 1 }}><Title>{room.peer?.nickname ?? "상담 사용자"}</Title>{profile && <Copy muted>프로필 작품 · {profile.title}</Copy>}</View>
+              <Button label="상담 종료" secondary disabled={busy} onPress={() => void endRoom()} />
+            </View>
+            <MessageList messages={messages} />
+            <Composer draft={draft} setDraft={setDraft} send={sendMessage} busy={busy} />
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={styles.content}>
+            <View style={[styles.row, { justifyContent: "space-between" }]}><Button label="뒤로" secondary icon="chevron-back" onPress={onBack} /><Title>상담 대기</Title></View>
+            {error ? <Copy>{error}</Copy> : null}
+            {!status.waiting_rooms.length && <Copy muted>새 상담 신청을 기다리고 있습니다.</Copy>}
+            {status.waiting_rooms.map((waiting) => (
+              <View key={waiting.id} style={styles.card}>
+                <Image source={{ uri: `${API_URL}/counseling/rooms/${waiting.id}/profile-image`, headers: authHeaders() }} style={{ width: "100%", aspectRatio: 1, borderRadius: 16, backgroundColor: "#eee" }} contentFit="cover" />
+                <Title>{waiting.peer?.nickname ?? "상담 사용자"}</Title>
+                <Copy muted>프로필 작품 · {waiting.peer?.artwork?.title ?? "갤러리 작품"}</Copy>
+                <Button label="1:1 상담 수락" disabled={busy} onPress={() => void accept(waiting.id)} />
+              </View>
+            ))}
+          </ScrollView>
+        )}
+      </View>
+    );
+  }
+
+  if (room) {
+    if (room.status === "waiting") {
+      const counselor = counselors[room.counselor_id];
+      return <View style={[styles.content, { flex: 1, justifyContent: "center", alignItems: "center" }]}>
+        <Image source={counselor.image} style={{ width: 128, height: 128, borderRadius: 64 }} contentFit="cover" />
+        <Title>{counselor.name}</Title><Copy muted>상담사 연결을 기다리고 있습니다.</Copy>
+        <ActivityIndicator color={colors.green} />
+        {error ? <Copy>{error}</Copy> : null}
+        <Button label="신청 취소" secondary disabled={busy} onPress={() => void endRoom()} />
+      </View>;
+    }
+    const counselor = counselors[room.counselor_id];
+    return <View style={{ flex: 1, minHeight: 460, gap: 12 }}>
+      <View style={[styles.row, { padding: 14 }]}><Image source={counselor.image} style={{ width: 48, height: 48, borderRadius: 24 }} contentFit="cover" /><View style={{ flex: 1 }}><Title>{room.peer?.nickname ?? counselor.name}</Title><Copy muted>전문 상담사와 1:1 상담</Copy></View><Button label="상담 종료" secondary disabled={busy} onPress={() => void endRoom()} /></View>
+      <MessageList messages={messages} />
       {error ? <Copy>{error}</Copy> : null}
-      <View style={styles.row}><TextInput value={draft} onChangeText={setDraft} placeholder="상대에게 보낼 메시지" multiline maxLength={3000} editable={!busy} style={{ flex: 1, minHeight: 46, padding: 12, backgroundColor: "#F2EEE5", borderRadius: 16 }} />
-        <Button label="보내기" disabled={busy || !draft.trim()} onPress={() => void send()} /></View>
-    </View>}
+      <Composer draft={draft} setDraft={setDraft} send={sendMessage} busy={busy} />
+    </View>;
+  }
+
+  return <>
+    <ScrollView contentContainerStyle={styles.content}>
+      <Button label="공간으로 돌아가기" secondary icon="chevron-back" onPress={onBack} />
+      {error ? <Copy>{error}</Copy> : null}
+      <View style={{ width: "100%", flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: 10 }}>
+        {(Object.keys(counselors) as CounselorId[]).map((id) => {
+          const counselor = counselors[id];
+          return <Pressable key={id} accessibilityRole="button" onPress={() => { setSelectedCounselor(id); setPickerOpen(true); }} style={{ flex: 1, alignItems: "center", gap: 8 }}>
+            <Image source={counselor.image} contentFit="cover" style={{ width: "100%", aspectRatio: 0.9, borderRadius: 24, borderWidth: 3, borderColor: "#242424" }} />
+            <Text style={{ textAlign: "center", color: "#242424", fontSize: 14, fontWeight: "700" }}>{counselor.name}</Text>
+          </Pressable>;
+        })}
+      </View>
+    </ScrollView>
+    {pickerOpen && selectedCounselor && <Sheet title="프로필로 사용할 작품 선택" onClose={() => { setPickerOpen(false); setSelectedArtwork(null); }} footer={<Button label={busy ? "신청 중..." : "이 작품으로 상담 신청"} disabled={!selectedArtwork || busy} onPress={() => void requestCounseling()} />}>
+      {!artworks.length && <Copy muted>갤러리에 작품이 없습니다.</Copy>}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        {artworks.map((art) => <Pressable key={art.id} accessibilityRole="button" onPress={() => setSelectedArtwork(art)} style={{ width: "47%", gap: 6, padding: 6, borderRadius: 14, borderWidth: selectedArtwork?.id === art.id ? 3 : 1, borderColor: selectedArtwork?.id === art.id ? colors.green : colors.line }}>
+          <ArtworkImage id={art.id} scope={imageScope} style={{ width: "100%", aspectRatio: 0.78, borderRadius: 9 }} />
+          <Text numberOfLines={1} style={{ color: colors.text, fontWeight: "600" }}>{art.title}</Text>
+        </Pressable>)}
+      </View>
+    </Sheet>}
+  </>;
+}
+
+function MessageList({ messages }: { messages: CounselingMessage[] }) {
+  return <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.content, { flexGrow: 1, justifyContent: "flex-end" }]}>
+    {messages.map((message) => <View key={message.id} style={{ alignItems: message.mine ? "flex-end" : "flex-start" }}>
+      <Copy muted>{message.author_name}</Copy>
+      <View style={[styles.card, { maxWidth: "88%", backgroundColor: message.mine ? "#E7EEDB" : "#FFFCF7" }]}><Copy>{message.text}</Copy></View>
+    </View>)}
+  </ScrollView>;
+}
+
+function Composer({ draft, setDraft, send, busy }: { draft: string; setDraft: (value: string) => void; send: () => void; busy: boolean }) {
+  return <View style={[styles.row, { padding: 12, backgroundColor: "#FFFCF7" }]}>
+    <TextInput value={draft} onChangeText={setDraft} placeholder="메시지를 입력하세요" multiline maxLength={3000} style={{ flex: 1, minHeight: 48, maxHeight: 110, padding: 12, backgroundColor: "#F2EEE5", borderRadius: 16, color: colors.text }} />
+    <Button label="보내기" disabled={busy || !draft.trim()} onPress={send} />
   </View>;
 }

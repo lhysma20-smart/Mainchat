@@ -155,11 +155,12 @@ class PostComment(Base):
     created: Mapped[float] = mapped_column(Float(53), default=time.time)
 
 class CounselingRoom(Base):
-    """Two-person, human-only counseling match. No AI context is attached."""
+    """One member and one assigned professional counselor."""
     __tablename__ = 'counseling_rooms'
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     counselor_id: Mapped[str | None] = mapped_column(ForeignKey('users.id'), nullable=True, index=True)
     guest_id: Mapped[str | None] = mapped_column(ForeignKey('users.id'), nullable=True, index=True)
+    counselor_key: Mapped[str | None] = mapped_column(String(24), nullable=True, index=True)
     counselor_diary_id: Mapped[str | None] = mapped_column(ForeignKey('diaries.id'), nullable=True)
     guest_diary_id: Mapped[str | None] = mapped_column(ForeignKey('diaries.id'), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default='waiting', index=True)

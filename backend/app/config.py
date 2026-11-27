@@ -16,3 +16,11 @@ API_KEY = os.getenv('OPENAI_API_KEY', '')
 # 사용자별 시간당 접수 한도. 운영 기본값은 10, 개발 시 .env에서 조절합니다.
 IMAGE_REQUESTS_PER_HOUR = max(1, int(os.getenv('IMAGE_REQUESTS_PER_HOUR', '10')))
 
+# Counseling staff accounts are explicitly assigned by deployment configuration.
+# Regular members cannot self-select a counselor role in the app.
+COUNSELOR_USERNAMES = {
+    'sunflower': os.getenv('COUNSELOR_SUNFLOWER_USERNAME', '').strip().lower(),
+    'lavender': os.getenv('COUNSELOR_LAVENDER_USERNAME', '').strip().lower(),
+    'lily': os.getenv('COUNSELOR_LILY_USERNAME', '').strip().lower(),
+}
+

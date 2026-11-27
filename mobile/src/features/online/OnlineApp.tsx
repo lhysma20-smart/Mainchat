@@ -551,7 +551,7 @@ export default function OnlineApp() {
                     imageScope={imageScope}
                   />
                 )}
-                {tab === "counseling" && <Counseling artworks={artworks} onBack={() => setTab("places")} />}
+                  {tab === "counseling" && <Counseling artworks={artworks} imageScope={imageScope} onBack={() => setTab("places")} />}
               </>
             )}
           </ScrollView>
@@ -562,7 +562,7 @@ export default function OnlineApp() {
               {(["places", "feed", "counseling", "gallery"] as const).map((value) => (
                 <View key={value} style={{ flex: 1 }}>
                   <Button
-                    label={{ places: "공간", feed: "작품 피드", counseling: "1:1 상담", gallery: "갤러리" }[value]}
+                    label={{ places: "공간", feed: "작품 피드", counseling: "상담", gallery: "갤러리" }[value]}
                     secondary={tab !== value}
                     onPress={() => setTab(value)}
                   />

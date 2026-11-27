@@ -44,15 +44,15 @@ export type Metric = {
   usage: Record<string, unknown>;
   settings: Record<string, unknown>;
 };
+export type CounselorId = "sunflower" | "lavender" | "lily";
 export type CounselingRoom = {
   id: string;
   status: "waiting" | "active" | "ended";
-  role: "counselor" | "guest";
+  role: "client" | "professional";
+  counselor_id: CounselorId;
   created: number;
-  peer: null | {
-    nickname: string;
-    artwork: null | Pick<Artwork, "id" | "title" | "poem" | "interpretation">;
-  };
+  updated: number;
+  peer: { nickname: string; artwork: { id: string; title: string } | null } | null;
 };
 export type CounselingMessage = {
   id: number;
@@ -60,6 +60,12 @@ export type CounselingMessage = {
   author_name: string;
   text: string;
   created: number;
+};
+export type CounselingStatus = {
+  mode: "client" | "professional";
+  counselor_id?: CounselorId;
+  room: CounselingRoom | null;
+  waiting_rooms: CounselingRoom[];
 };
 
 const TOKEN_KEY = "maeum.api.token";
@@ -132,12 +138,13 @@ export async function streamChat(
   text: string,
   id: string,
   onEvent: (event: ChatEvent) => void,
+  endpoint = `/sessions/${sessionId}/chat`,
 ) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 150000);
   try {
     const response = await streamingFetch(
-      `${API_URL}/sessions/${sessionId}/chat`,
+      `${API_URL}${endpoint}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
